@@ -2,9 +2,9 @@
 """Regenerate manuscript figures from the saved analysis outputs.
 
 Figures produced here (saved to Manuscript/images/):
-  fig-map.png                 Fig 1  sampling sites, early vs late period; sites sampled in
-                                     BOTH periods drawn distinctly from period-unique sites,
-                                     N records / sites / species per panel (revision 2026-09)
+  fig-map.png                 Fig 1  all sampling localities (area = records, colour = mean
+                                     capture year) and the latitude of sampling by year
+                                     (redrawn 2026-12 after peer review)
   fig-wingtrend.png           Fig 2  within-species(x sex)-centred wing length vs year, annual
                                      means, the controlled M3 fit (glmmTMB phylogenetic mixed
                                      model, Rubin-pooled over trees, when available; else lme4
@@ -86,7 +86,7 @@ LNCVR = {"cwl": (0.177, 0.031, 0.323),
          "Bill_width.mm.": (0.068, -0.146, 0.282)}
 
 plt.rcParams.update({"font.size": 9, "axes.spines.top": False,
-                     "axes.spines.right": False, "figure.dpi": 150})
+                     "axes.spines.right": False, "figure.dpi": 150, "savefig.dpi": 300})
 DEC, INC = "#CC6666", "#5B7FB5"          # decrease / increase (house colours)
 SHARED, UNIQUE = "#B2182B", "#4393C3"    # Fig 1: site sampled in both periods / period-unique
 EARLY_MAX, LATE_MIN = 2006, 2013         # quartile periods used throughout the manuscript
@@ -165,50 +165,59 @@ def draw_basemap(ax):
                     linewidth=0.4, zorder=0)
 
 # ---------------------------------------------------------------------------
-# FIG 1 - sampling sites by period: shared vs period-unique, N per panel
+# FIG 1 - sampling localities (all analysed records) and the latitude of sampling by year
 # ---------------------------------------------------------------------------
-# One row per coordinate site (exact lon/lat pair) with wing records in the quartile
-# periods (audit_sites.rds$map_sites, P0). `shared` = records in both periods.
-sites = fd_csv("fig_map_sites.csv").dropna(subset=["Longitude_decimal_degrees", "Latitude_decimal_degrees"])
-wq = rec[rec.cwl.notna() & ((rec.Year <= EARLY_MAX) | (rec.Year >= LATE_MIN))].copy()
-wq["period"] = np.where(wq.Year <= EARLY_MAX, "early", "late")
-n_shared_sites = int(sites["shared"].sum())
-fig = plt.figure(figsize=(8.4, 4.9))
-gs = gridspec.GridSpec(1, 2, wspace=0.12)
-smax = sites[["n_early", "n_late"]].to_numpy().max()
-def msize(n):  # area proportional to records
-    return 6 + 140 * np.sqrt(n / smax)
-for i, (per, lab) in enumerate(PERIODS):
-    ax = fig.add_subplot(gs[0, i])
-    draw_basemap(ax)
-    d = sites[sites[f"n_{per}"] > 0]
-    u, s = d[~d["shared"]], d[d["shared"]]
-    ax.scatter(u.Longitude_decimal_degrees, u.Latitude_decimal_degrees, s=msize(u[f"n_{per}"]),
-               facecolors=UNIQUE, edgecolors="white", linewidths=0.4, alpha=0.75, zorder=2)
-    ax.scatter(s.Longitude_decimal_degrees, s.Latitude_decimal_degrees, s=msize(s[f"n_{per}"]) * 1.15,
-               marker="^", facecolors=SHARED, edgecolors="black", linewidths=0.7, alpha=0.95, zorder=3)
-    n_rec = int(d[f"n_{per}"].sum()); n_site = len(d); n_spp = wq.loc[wq.period == per, "Binomial"].nunique()
-    n_contrib = wq.loc[wq.period == per, "Main_researcher"].nunique()
-    for k, v in [("records", n_rec), ("coordinate sites", n_site), ("shared sites", int(d["shared"].sum())),
-                 ("species", n_spp), ("contributors", n_contrib)]:
-        note("fig-map", f"{per}: {k}", v)
-    ax.text(0.03, 0.97, f"N = {n_rec:,} wing records\n{n_site} sites ({int(d['shared'].sum())} sampled in both periods)\n"
-            f"{n_spp} species, {n_contrib} contributors", transform=ax.transAxes, fontsize=7.5,
-            va="top", ha="left", zorder=5,
-            bbox=dict(boxstyle="round,pad=0.3", facecolor="white", edgecolor="none", alpha=0.85))
-    ax.set_title(f"{lab}", fontsize=10); ax.set_xlabel("Longitude (°)")
-    if i == 0: ax.set_ylabel("Latitude (°)")
-    ax.set_xlim(-60, -32); ax.set_ylim(-34, -3); ax.set_aspect("equal", "box")
-handles = [Line2D([0], [0], marker="o", color="none", markerfacecolor=UNIQUE, markeredgecolor="white", markersize=7,
-                  label="site sampled in one period only"),
-           Line2D([0], [0], marker="^", color="none", markerfacecolor=SHARED, markeredgecolor="black", markersize=8,
-                  label=f"site sampled in both periods (n = {n_shared_sites})"),
-           Line2D([0], [0], marker="o", color="none", markerfacecolor="#999999", markersize=4, label="marker area ∝ records")]
-fig.legend(handles=handles, loc="lower center", ncol=3, frameon=False, fontsize=8, bbox_to_anchor=(0.5, -0.02))
-mun_sh, mun_n = S("municipality_wing.n_shared", int), S("municipality_wing.n_units", int)
-loc_sh, loc_n = S("locality_wing.n_shared", int), S("locality_wing.n_units", int)
+# Redrawn 2026-12 after peer review: the earlier version split the localities into the
+# early and late quartile periods, which read as a gap in sampling between them, and its
+# caption described a colour scale the figure did not have. Panel a now shows every
+# coordinate locality of the analytical sample (exact lon/lat pair), with marker area
+# proportional to its number of records (explicit size legend) and colour giving the
+# mean capture year; panel b shows the latitude of every locality-year, so the northward
+# shift of sampling is visible without choosing periods.
+loc_rec = rec.dropna(subset=["Longitude_decimal_degrees", "Latitude_decimal_degrees"])
+locs = (loc_rec.groupby(["Longitude_decimal_degrees", "Latitude_decimal_degrees"])
+        .agg(n=("Year", "size"), year=("Year", "mean")).reset_index().sort_values("n", ascending=False))
+loc_year = (loc_rec.groupby(["Longitude_decimal_degrees", "Latitude_decimal_degrees", "Year"])
+            .size().rename("n").reset_index())
+lat_year = loc_rec.groupby("Year").Latitude_decimal_degrees.mean()
+SIZE_REF = float(locs.n.max())
+def msize(n):  # marker area proportional to records (plus a small floor so single records stay visible)
+    return 5 + 320 * np.asarray(n, dtype=float) / SIZE_REF
+YEAR_CMAP = matplotlib.colors.LinearSegmentedColormap.from_list(
+    "year_seq", ["#C6DBEF", "#6BAED6", "#2171B5", "#08306B"])     # one hue, light (early) to dark (late)
+fig = plt.figure(figsize=(8.6, 4.9))
+gs = gridspec.GridSpec(1, 2, width_ratios=[1.3, 1], wspace=0.2)
+ax = fig.add_subplot(gs[0, 0])
+draw_basemap(ax)
+sc = ax.scatter(locs.Longitude_decimal_degrees, locs.Latitude_decimal_degrees, s=msize(locs.n), c=locs.year,
+                cmap=YEAR_CMAP, vmin=1995, vmax=2018, edgecolors="#333333", linewidths=0.35, alpha=0.9, zorder=2)
+ax.set_xlim(-60, -32); ax.set_ylim(-34, -3); ax.set_aspect("equal", "box")
+ax.set_xlabel("Longitude (°)"); ax.set_ylabel("Latitude (°)")
+ax.text(0.03, 0.97, "a", transform=ax.transAxes, fontweight="bold", va="top")
+cax = ax.inset_axes([0.10, 0.90, 0.42, 0.025])
+cb = fig.colorbar(sc, cax=cax, orientation="horizontal", ticks=[1995, 2005, 2018])
+cb.set_label("Mean capture year", fontsize=7, labelpad=2); cb.ax.tick_params(labelsize=6.5, length=2)
+cb.solids.set_alpha(1); cb.outline.set_linewidth(0.4)
+size_ref = [v for v in (10, 100, 500) if v <= SIZE_REF]
+ax.legend(handles=[ax.scatter([], [], s=msize(v), facecolors="#BBBBBB", edgecolors="#333333", linewidths=0.35,
+                              label=f"{v:,}") for v in size_ref],
+          title="Records per locality", title_fontsize=7, fontsize=7, loc="lower right", frameon=False,
+          labelspacing=1.0, borderpad=0.6, handletextpad=1.0)
+axb = fig.add_subplot(gs[0, 1])
+axb.scatter(loc_year.Year, loc_year.Latitude_decimal_degrees, s=msize(loc_year.n), facecolors="#8A8A8A",
+            edgecolors="white", linewidths=0.3, alpha=0.55, zorder=2)
+axb.plot(lat_year.index, lat_year.values, color="#2E5090", lw=1.8, zorder=3, label="mean latitude of records")
+axb.set_ylim(-34, -3); axb.set_xlim(1994, 2019); axb.set_xticks([1995, 2000, 2005, 2010, 2015])
+axb.set_xlabel("Year"); axb.set_ylabel("Latitude (°)")
+axb.text(0.03, 0.97, "b", transform=axb.transAxes, fontweight="bold", va="top")
+axb.legend(loc="lower right", frameon=False, fontsize=7.5)
+for k, v in [("records", int(locs.n.sum())), ("coordinate localities", len(locs)), ("locality-years", len(loc_year)),
+             ("max records per locality", int(SIZE_REF)), ("species", int(loc_rec.Binomial.nunique())),
+             ("mean latitude 1995-2006", float(loc_rec.loc[loc_rec.Year <= EARLY_MAX, "Latitude_decimal_degrees"].mean())),
+             ("mean latitude 2013-2018", float(loc_rec.loc[loc_rec.Year >= LATE_MIN, "Latitude_decimal_degrees"].mean()))]:
+    note("fig-map", k, v)
 fig.savefig(f"{OUT}/fig-map.png", bbox_inches="tight"); plt.close(fig)
-print(f"fig-map: sites early {int((sites.n_early > 0).sum())}, late {int((sites.n_late > 0).sum())}, shared {n_shared_sites}")
+print(f"fig-map: {len(locs)} localities, {int(locs.n.sum())} of {len(rec)} records with coordinates, max {int(SIZE_REF)} per locality")
 
 # ---------------------------------------------------------------------------
 # FIG 2 - within-species-centred wing length vs year, with the controlled (M3) fit
@@ -285,8 +294,8 @@ if ba_compare is not None:
 # drawn only as a fallback when the year-effect table is missing.
 ye = fd_csv("fig_wingtrend_year_effects.csv", required=False, quiet=True)
 if ye is not None:
-    for mdl, off, face, col, lab in (("M0", -0.17, "white", "#777777", "M0 year effects ± 95% CI"),
-                                      ("M3", 0.17, "#2E5090", "#2E5090", "M3 year effects ± 95% CI")):
+    for mdl, off, face, col, lab in (("M0", -0.17, "white", "#777777", "Baseline model, year as a factor ± 95% CI"),
+                                      ("M3", 0.17, "#2E5090", "#2E5090", "Fully adjusted model, year as a factor ± 95% CI")):
         r = ye[ye.model == mdl].sort_values("year")
         axz.errorbar(r.year + off, r.estimate, yerr=[r.estimate - r.lo, r.hi - r.estimate], fmt="o", ms=3.4,
                      mfc=face, mec=col, color=col, ecolor=col, elinewidth=0.8, capsize=1.2, zorder=4, label=lab)
@@ -300,7 +309,7 @@ for a in (ax, axz):
     a.axhline(0, color="#BBBBBB", lw=0.6, zorder=0)
     if m0:
         a.plot(yr_grid, m0["est"] * z, color="#777777", lw=1.6, ls="--", zorder=3,
-               label=f"M0 baseline: {neg(f'{m0['mmd']:.2f}')} mm/decade [{neg(f'{m0['mmd_lo']:.2f}')}, {neg(f'{m0['mmd_hi']:.2f}')}]")
+               label=f"Baseline model, linear trend: {neg(f'{m0['mmd']:.2f}')} mm/decade [{neg(f'{m0['mmd_lo']:.2f}')}, {neg(f'{m0['mmd_hi']:.2f}')}]")
     if m3_compare:
         a.plot(yr_grid, m3_compare["est"] * z, color="#2E5090", lw=1.0, ls=":", alpha=0.55, zorder=2,
                label=f"lme4 Tier-1 M3 (comparison): {neg(f'{m3_compare['mmd']:.2f}')} mm/decade "
@@ -308,7 +317,7 @@ for a in (ax, axz):
     if m3:
         a.fill_between(yr_grid, m3["lo"] * z, m3["hi"] * z, color=INC, alpha=0.30, zorder=2, linewidth=0)
         a.plot(yr_grid, m3["est"] * z, color="#2E5090", lw=2.2, zorder=3,
-               label=f"M3 full controls: {neg(f'{m3['mmd']:.2f}')} mm/decade [{neg(f'{m3['mmd_lo']:.2f}')}, {neg(f'{m3['mmd_hi']:.2f}')}]")
+               label=f"Fully adjusted model, linear trend: {neg(f'{m3['mmd']:.2f}')} mm/decade [{neg(f'{m3['mmd_lo']:.2f}')}, {neg(f'{m3['mmd_hi']:.2f}')}]")
 if m3:
     for k in ("est", "lo", "hi", "mmd", "mmd_lo", "mmd_hi", "N"):
         note("fig-wingtrend", f"M3 {k}", m3[k]); note("fig-wingtrend", f"M0 {k}", m0[k])
@@ -319,10 +328,10 @@ if m3:
 else:
     print("WARNING: fig-wingtrend drawn WITHOUT model lines (controlled results missing)")
 ax.set_ylim(w.dev.quantile(.005), w.dev.quantile(.995)); ax.tick_params(labelbottom=False)
-ax.set_ylabel("Deviation from species × sex\nmean wing length (mm)")
+ax.set_ylabel("Wing length relative to the\nspecies × sex mean (mm)")
 ax.text(0.01, 0.98, "a", transform=ax.transAxes, fontweight="bold", va="top")
 # inset: wing records per year (top-left, where the early years have few extreme records)
-ins = ax.inset_axes([0.06, 0.70, 0.28, 0.27])
+ins = ax.inset_axes([0.09, 0.70, 0.28, 0.27])
 ins.bar(ann.Year, ann.n, width=0.8, color="#9E9E9E", edgecolor="none")
 ins.set_title("wing records per year", fontsize=6.5, pad=2)
 ins.tick_params(labelsize=5.5, length=2, pad=1)
@@ -336,7 +345,7 @@ if ye is not None:
 else:
     zl = max(3.0, float(np.nanmax(np.abs(ann["mean"] + np.sign(ann["mean"]) * 1.96 * ann.se))) * 1.05)
 axz.set_ylim(-zl, zl); axz.set_xlabel("Year")
-axz.set_ylabel("Year effect on wing length (mm)" if ye is not None else "Deviation from species × sex\nmean wing length (mm), zoom")
+axz.set_ylabel("Wing length relative to the\nmean year (mm)" if ye is not None else "Deviation from species × sex\nmean wing length (mm), zoom")
 axz.text(0.01, 0.98, "b", transform=axz.transAxes, fontweight="bold", va="top")
 axz.legend(loc="lower left", frameon=False, fontsize=7.2)
 fig.savefig(f"{OUT}/fig-wingtrend.png", bbox_inches="tight"); plt.close(fig)
@@ -389,15 +398,18 @@ if sl is not None:
     d3 = d3.sort_values("mm_per_decade").reset_index(drop=True)
     y = np.arange(len(d3))
     excl = (d3.mm_per_decade_hi < 0) | (d3.mm_per_decade_lo > 0)
-    cols = np.where(d3.mm_per_decade < 0, DEC, INC)
+    # colour only the species whose interval excludes zero; the rest are neutral (reviewers read a red
+    # marker at a slope of about zero as a claimed decline)
+    NEUTRAL = "#555555"
+    cols = np.where(~excl, NEUTRAL, np.where(d3.mm_per_decade < 0, DEC, INC))
     fig, ax = plt.subplots(figsize=(6.6, 10.5))
     ax.axvline(0, color="grey", lw=0.8, ls="--", zorder=1)
     if m3:
         ax.axvspan(m3["mmd_lo"], m3["mmd_hi"], color=INC, alpha=0.15, zorder=0)
         ax.axvline(m3["mmd"], color="#2E5090", lw=1.3, zorder=1)
     if len(d0):
-        ax.scatter(d0.reindex(d3.spp).mm_per_decade, y, s=12, facecolors="none", edgecolors="#8A8A8A",
-                   linewidths=0.7, zorder=2, label="M0 baseline (uncontrolled) slope")
+        ax.scatter(d0.reindex(d3.spp).mm_per_decade, y, s=13, marker="x", color="#9A9A9A",
+                   linewidths=0.8, zorder=2, label="baseline-model slope")
     if d3_cmp is not None and len(d3_cmp):
         ax.scatter(d3_cmp.reindex(d3.spp).mm_per_decade, y, s=14, marker="x", color="#2E5090", alpha=0.45,
                    linewidths=0.8, zorder=2, label="lme4 Tier-1 M3 (comparison) slope")
@@ -405,10 +417,12 @@ if sl is not None:
     ax.scatter(d3.mm_per_decade[excl], y[excl], s=18, c=cols[excl], edgecolors=cols[excl], zorder=4)
     ax.scatter(d3.mm_per_decade[~excl], y[~excl], s=18, facecolors="white", edgecolors=cols[~excl], linewidths=1.0, zorder=4)
     ax.set_yticks(y); ax.set_yticklabels([s.replace("_", " ") for s in d3.spp], fontsize=5.6, style="italic")
-    ax.set_ylim(-1, len(d3)); ax.set_xlabel("Species year slope, M3 full controls (mm per decade) · 95% interval")
+    ax.set_ylim(-1, len(d3)); ax.set_xlabel("Species year slope, fully adjusted model (mm per decade), 95% credible interval")
     # x-range covers every point estimate; intervals wider than the axis are clipped and flagged
     XLIM = 10.0
     xlo = min(-XLIM, np.floor(d3.mm_per_decade.min()) - 1); xhi = max(XLIM, np.ceil(d3.mm_per_decade.max()) + 1)
+    if d3.mm_per_decade_lo.min() > xlo - 3:      # a slightly longer axis is clearer than a clipped interval
+        xlo = np.floor(d3.mm_per_decade_lo.min()) - 0.5
     ax.set_xlim(xlo, xhi)
     clipped = d3[(d3.mm_per_decade_lo < xlo) | (d3.mm_per_decade_hi > xhi)]
     for _, r_ in clipped.iterrows():
@@ -425,10 +439,10 @@ if sl is not None:
            f"median {neg(f'{d3.mm_per_decade.median():.2f}')} mm/decade")
     if m3:
         ttl += f"\nblue line/band: pooled M3 year effect {neg(f'{m3['mmd']:.2f}')} [{neg(f'{m3['mmd_lo']:.2f}')}, {neg(f'{m3['mmd_hi']:.2f}')}] mm/decade"
-    handles = [Line2D([0], [0], marker="o", color=DEC, lw=0, label="negative slope"),
-               Line2D([0], [0], marker="o", color=INC, lw=0, label="positive slope"),
-               Line2D([0], [0], marker="o", color="none", markerfacecolor="white", markeredgecolor="black", label="interval includes zero"),
-               Line2D([0], [0], marker="o", color="none", markerfacecolor="none", markeredgecolor="#8A8A8A", markersize=4, label="M0 baseline slope")]
+    handles = [Line2D([0], [0], marker="o", color=DEC, lw=0, label="decline, interval excludes zero"),
+               Line2D([0], [0], marker="o", color=INC, lw=0, label="increase, interval excludes zero"),
+               Line2D([0], [0], marker="o", color="none", markerfacecolor="white", markeredgecolor=NEUTRAL, label="interval includes zero"),
+               Line2D([0], [0], marker="x", color="#9A9A9A", lw=0, markersize=4, label="baseline-model slope")]
     if d3_cmp is not None and len(d3_cmp):
         handles.append(Line2D([0], [0], marker="x", color="#2E5090", lw=0, alpha=0.55, label="lme4 Tier-1 M3 (comparison) slope"))
     ax.legend(handles=handles, loc="lower right", frameon=False, fontsize=7)

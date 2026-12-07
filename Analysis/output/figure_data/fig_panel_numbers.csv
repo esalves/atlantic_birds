@@ -1,14 +1,11 @@
 figure,item,value
-fig-map,early: records,2370
-fig-map,early: coordinate sites,93
-fig-map,early: shared sites,4
-fig-map,early: species,63
-fig-map,early: contributors,12
-fig-map,late: records,2870
-fig-map,late: coordinate sites,146
-fig-map,late: shared sites,4
-fig-map,late: species,70
-fig-map,late: contributors,33
+fig-map,records,12571
+fig-map,coordinate localities,455
+fig-map,locality-years,753
+fig-map,max records per locality,1718
+fig-map,species,73
+fig-map,mean latitude 1995-2006,-24.42983236839506
+fig-map,mean latitude 2013-2018,-19.807745082717645
 fig-wingtrend,M0 year effect 1995,1.77571156058806
 fig-wingtrend,M0 year effect 1996,2.64203555799309
 fig-wingtrend,M0 year effect 1997,1.32332987057803
