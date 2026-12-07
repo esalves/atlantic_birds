@@ -1,0 +1,4 @@
+"unit","n_units","median_distinct_years","mean_distinct_years","single_year_units","records_in_single_year_units","units_calendar_span_ge10","records_calendar_span_ge10","units_distinct_years_ge10","records_distinct_years_ge10"
+"contributor",42,4,4.95,5,291,8,3382,3,2091
+"municipality",130,2,2.66,54,705,18,2497,4,1005
+"coordinate locality",362,1,1.68,239,1664,7,958,3,839
